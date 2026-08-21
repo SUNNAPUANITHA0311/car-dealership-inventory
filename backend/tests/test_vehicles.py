@@ -708,3 +708,267 @@ def test_create_vehicle_without_authentication_returns_401(client):
     )
 
     assert response.status_code == 401
+    
+
+# =========================================================
+# ADDITIONAL VALIDATION / EDGE-CASE TESTS
+# =========================================================
+
+
+def test_create_vehicle_with_invalid_status(admin_client):
+    response = admin_client.post(
+        "/api/vehicles",
+        json={
+            "make": "Toyota",
+            "model": "Camry",
+            "year": 2024,
+            "price": 28500.00,
+            "mileage": 12000,
+            "color": "White",
+            "status": "INVALID_STATUS",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_vehicle_with_empty_make(admin_client):
+    response = admin_client.post(
+        "/api/vehicles",
+        json={
+            "make": "",
+            "model": "Camry",
+            "year": 2024,
+            "price": 28500.00,
+            "mileage": 12000,
+            "color": "White",
+            "status": "AVAILABLE",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_vehicle_with_empty_model(admin_client):
+    response = admin_client.post(
+        "/api/vehicles",
+        json={
+            "make": "Toyota",
+            "model": "",
+            "year": 2024,
+            "price": 28500.00,
+            "mileage": 12000,
+            "color": "White",
+            "status": "AVAILABLE",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_get_vehicles_with_combined_filters(admin_client):
+    vehicles = [
+        {
+            "make": "Toyota",
+            "model": "Camry",
+            "year": 2024,
+            "price": 28500.00,
+            "mileage": 12000,
+            "color": "White",
+            "status": "AVAILABLE",
+        },
+        {
+            "make": "Toyota",
+            "model": "Corolla",
+            "year": 2018,
+            "price": 18000.00,
+            "mileage": 50000,
+            "color": "Black",
+            "status": "SOLD",
+        },
+        {
+            "make": "Honda",
+            "model": "Civic",
+            "year": 2024,
+            "price": 26000.00,
+            "mileage": 15000,
+            "color": "Blue",
+            "status": "AVAILABLE",
+        },
+    ]
+
+    for vehicle in vehicles:
+        response = admin_client.post(
+            "/api/vehicles",
+            json=vehicle,
+        )
+
+        assert response.status_code == 201
+
+    response = admin_client.get(
+        "/api/vehicles"
+        "?make=Toyota"
+        "&min_price=20000"
+        "&max_price=30000"
+        "&status=AVAILABLE"
+        "&min_year=2020"
+        "&max_year=2025"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) >= 1
+
+    for vehicle in data:
+        assert vehicle["make"] == "Toyota"
+        assert vehicle["status"] == "AVAILABLE"
+        assert 20000 <= vehicle["price"] <= 30000
+        assert 2020 <= vehicle["year"] <= 2025
+
+
+def test_get_vehicles_with_invalid_sort_order(admin_client):
+    response = admin_client.get(
+        "/api/vehicles?sort_by=price&sort_order=invalid"
+    )
+
+    assert response.status_code == 200
+
+
+def test_login_with_wrong_password(client):
+    email = "wrong_password_test@example.com"
+
+    register_response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Wrong Password User",
+            "email": email,
+            "password": "CorrectPassword123",
+        },
+    )
+
+    assert register_response.status_code in (200, 201)
+
+    login_response = client.post(
+        "/api/auth/login",
+        json={
+            "email": email,
+            "password": "WrongPassword123",
+        },
+    )
+
+    assert login_response.status_code == 401
+
+
+def test_invalid_jwt_returns_401(client):
+    response = client.get(
+        "/api/vehicles",
+        headers={
+            "Authorization": "Bearer invalid.jwt.token"
+        },
+    )
+
+    assert response.status_code == 401
+    
+def test_create_vehicle_with_invalid_status(admin_client):
+    response = admin_client.post(
+        "/api/vehicles",
+        json={
+            "make": "Toyota",
+            "model": "Camry",
+            "year": 2024,
+            "price": 28500.00,
+            "mileage": 12000,
+            "color": "White",
+            "status": "INVALID_STATUS",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_vehicle_without_status_uses_available(admin_client):
+    response = admin_client.post(
+        "/api/vehicles",
+        json={
+            "make": "Toyota",
+            "model": "Camry",
+            "year": 2024,
+            "price": 28500.00,
+            "mileage": 12000,
+            "color": "White",
+        },
+    )
+
+    assert response.status_code == 201
+
+    data = response.json()
+
+    assert data["status"] == "AVAILABLE"
+
+
+def test_update_vehicle_with_invalid_status(
+    admin_client,
+    auth_client,
+):
+    create_response = admin_client.post(
+        "/api/vehicles",
+        json={
+            "make": "Toyota",
+            "model": "Camry",
+            "year": 2024,
+            "price": 28500.00,
+            "mileage": 12000,
+            "color": "White",
+            "status": "AVAILABLE",
+        },
+    )
+
+    assert create_response.status_code == 201
+
+    vehicle_id = create_response.json()["id"]
+
+    response = admin_client.put(
+        f"/api/vehicles/{vehicle_id}",
+        json={
+            "status": "INVALID_STATUS",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_vehicle_with_zero_price(admin_client):
+    response = admin_client.post(
+        "/api/vehicles",
+        json={
+            "make": "Toyota",
+            "model": "Camry",
+            "year": 2024,
+            "price": 0,
+            "mileage": 12000,
+            "color": "White",
+            "status": "AVAILABLE",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_vehicle_with_negative_mileage(admin_client):
+    response = admin_client.post(
+        "/api/vehicles",
+        json={
+            "make": "Toyota",
+            "model": "Camry",
+            "year": 2024,
+            "price": 28500.00,
+            "mileage": -1,
+            "color": "White",
+            "status": "AVAILABLE",
+        },
+    )
+
+    assert response.status_code == 422
+
