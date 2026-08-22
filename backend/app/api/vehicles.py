@@ -1,10 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db, require_roles
 from app.models.user import User
 from app.models.vehicle import Vehicle
-from app.schemas.vehicle import VehicleCreate, VehicleResponse
+from app.schemas.vehicle import (
+    VehicleCreate,
+    VehicleResponse,
+    VehicleUpdate,
+)
 from app.services.vehicle_service import create_vehicle
 
 
@@ -58,15 +63,22 @@ def get_vehicles(
     current_user: User = Depends(get_current_user),
 ):
     query = db.query(Vehicle)
-
     if make:
-        query = query.filter(Vehicle.make == make)
+        query = query.filter(
+        func.lower(Vehicle.make) == make.strip().lower()
+    )
 
     if min_price is not None:
         query = query.filter(Vehicle.price >= min_price)
 
     if max_price is not None:
         query = query.filter(Vehicle.price <= max_price)
+    if min_price is not None and max_price is not None:
+        if min_price > max_price:
+            raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Minimum price cannot be greater than maximum price",
+        )
 
     if status:
         query = query.filter(Vehicle.status == status)
@@ -76,6 +88,13 @@ def get_vehicles(
 
     if max_year is not None:
         query = query.filter(Vehicle.year <= max_year)
+        
+    if min_year is not None and max_year is not None:
+        if min_year > max_year:
+            raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Minimum year cannot be greater than maximum year",
+        )
 
     allowed_sort_fields = {
         "id": Vehicle.id,
@@ -93,6 +112,11 @@ def get_vehicles(
         query = query.order_by(sort_column.desc())
     else:
         query = query.order_by(sort_column.asc())
+    if sort_order.lower() not in {"asc", "desc"}:
+        raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="sort_order must be either 'asc' or 'desc'",
+    )
 
     offset = (page - 1) * limit
 
@@ -139,7 +163,7 @@ def get_vehicle(
 )
 def update_vehicle(
     vehicle_id: int,
-    data: VehicleCreate,
+    data: VehicleUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(
         require_roles("ADMIN", "DEALER")
@@ -157,13 +181,11 @@ def update_vehicle(
             detail="Vehicle not found",
         )
 
-    vehicle.make = data.make
-    vehicle.model = data.model
-    vehicle.year = data.year
-    vehicle.price = data.price
-    vehicle.mileage = data.mileage
-    vehicle.color = data.color
-    vehicle.status = data.status
+    
+    update_data = data.model_dump(exclude_unset=True)
+
+    for field, value in update_data.items():
+        setattr(vehicle, field, value)
 
     db.commit()
     db.refresh(vehicle)

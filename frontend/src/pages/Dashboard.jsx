@@ -73,19 +73,29 @@ function Dashboard() {
 
       setVehicles(response.data);
     } catch (error) {
-      if (error.response?.status === 401) {
-        logout();
-        navigate("/login");
-        return;
-      }
+  console.log("API ERROR:", error.response);
 
-      setError(
-        error.response?.data?.detail ||
-          "Failed to load vehicles."
-      );
-    } finally {
-      setLoading(false);
-    }
+  if (error.response?.status === 401) {
+    logout();
+    navigate("/login");
+    return;
+  }
+
+  if (error.response?.status === 400) {
+    setError(
+      error.response?.data?.detail ||
+        "Invalid filter values."
+    );
+    return;
+  }
+
+  setError(
+    error.response?.data?.detail ||
+      "Failed to load vehicles."
+  );
+} finally {
+  setLoading(false);
+}
   };
 
   useEffect(() => {
